@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+*.tsbuildinfo
+
+# secrets: never commit a real key
+.env
+.env.*
+!.env.example
+
+# agent state, if a session root ever lands in-repo
+.cli-agent/
+sessions/
+*.jsonl
+*.meta.json
+
+# logs and OS noise
+*.log
+npm-debug.log*
+.DS_Store
