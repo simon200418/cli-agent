@@ -1,6 +1,6 @@
 # cli-agent
 
-A terminal coding agent that reads, writes and edits files in your repo and runs shell commands, driven by Anthropic, OpenAI or local Ollama models.
+A terminal coding agent that reads, writes and edits files in your repo and runs shell commands, driven by Anthropic, OpenAI, OpenRouter, Google, Groq, DeepSeek, xAI or local Ollama models.
 
 What makes it different: the agent loop is hand-written rather than handed to a framework, and context compaction is the point of the project, not a footnote. Token counting, a staged compaction pipeline and per-session cost accounting are the parts worth reading.
 
@@ -28,9 +28,16 @@ You need exactly one key, for whichever hosted provider you run. The `ollama` pr
 |---|---|---|
 | Anthropic (default) | `ANTHROPIC_API_KEY` | https://console.anthropic.com/settings/keys |
 | OpenAI | `OPENAI_API_KEY` | https://platform.openai.com/api-keys |
+| OpenRouter | `OPENROUTER_API_KEY` | https://openrouter.ai/keys |
+| Google | `GOOGLE_GENERATIVE_AI_API_KEY` | https://aistudio.google.com/apikey |
+| Groq | `GROQ_API_KEY` | https://console.groq.com/keys |
+| DeepSeek | `DEEPSEEK_API_KEY` | https://platform.deepseek.com/api_keys |
+| xAI | `XAI_API_KEY` | https://console.x.ai |
 | Ollama (local) | none needed | runs against your own Ollama server |
 
 The key is only demanded for the provider you actually selected: `--provider openai` never asks for an Anthropic key, and `--provider ollama` asks for nothing.
+
+One key goes furthest on `openrouter`: it routes to hundreds of models from every major lab under `vendor/model` ids, so a single credential covers Claude, GPT, Gemini, DeepSeek and the open-weights families at once. See [Any model on OpenRouter](#any-model-on-openrouter).
 
 Three places are checked, first hit wins, and nothing already set is ever overwritten:
 
@@ -118,7 +125,7 @@ This is the complete list; there are no other flags and no positional arguments.
 
 | Flag | Value | Meaning |
 |---|---|---|
-| `--provider <id>` | string | `anthropic` (default), `openai` or `ollama`. Also settable via `AGENT_PROVIDER`. |
+| `--provider <id>` | string | `anthropic` (default), `openai`, `openrouter`, `google`, `groq`, `deepseek`, `xai` or `ollama`. Also settable via `AGENT_PROVIDER`. |
 | `--model <id>` | string | Model within the chosen provider. Defaults to that provider's default. Also `AGENT_MODEL`. |
 | `--list-models` | boolean | Print every provider and model with its context window and price, then exit. Needs no API key. |
 | `--resume [id]` | optional string | Continue a saved session. With no id, the most recently updated one. |
@@ -131,7 +138,7 @@ Resolution order for provider and model is flag, then environment variable, then
 
 ```
 $ cli-agent --provider nope
-cli-agent: Unknown provider "nope". Valid providers: anthropic, openai, ollama.
+cli-agent: Unknown provider "nope". Valid providers: anthropic, openai, openrouter, google, groq, deepseek, xai, ollama.
 
 $ cli-agent --max-steps 0
 cli-agent: --max-steps must be a positive integer, got "0".
@@ -143,9 +150,32 @@ cli-agent: Missing API key for Anthropic. Set the ANTHROPIC_API_KEY environment 
 ```bash
 cli-agent --list-models
 cli-agent --provider openai --model gpt-5.4-mini
+cli-agent --provider openrouter --model deepseek/deepseek-v4.1-flash
+cli-agent --provider google --model gemini-4-carbon
 cli-agent --provider ollama
 cli-agent --resume
 cli-agent --cwd ~/code/other-project --max-steps 40
+```
+
+## Any model on OpenRouter
+
+Every other provider here has a fixed catalogue: ask for an id it does not list and you get an error, because an id outside the list is almost always a typo. OpenRouter is the exception. It fronts hundreds of models that change weekly, so this agent curates a handful with verified prices for `--list-models` and **passes any other `vendor/model` id straight through**:
+
+```bash
+cli-agent --provider openrouter                                        # curated default
+cli-agent --provider openrouter --model meta-llama/llama-3.3-70b-instruct   # pass-through
+```
+
+Two things are unknown about a pass-through model, and the agent says so rather than guessing:
+
+- **Its price.** The cost line reads `$NaN`, not a dollar figure and not `$0.0000`. A wrong number in a cost display is worse than no number, and `$0.0000` would be the specific wrong claim that the run was free. Curated ids carry their published price and report normally.
+- **Its context window.** The agent assumes 128,000 tokens, which is a deliberate under-guess: too low only makes compaction fire sooner than it had to, while too high would let a prompt overflow and the request fail outright. Set `OPENROUTER_CONTEXT_WINDOW` to the model's real window when you know it.
+
+A vendorless id is still rejected, because it is a typo rather than a model this agent has not heard of:
+
+```
+$ cli-agent --provider openrouter --model gpt-4o
+cli-agent: Unknown model "gpt-4o" for provider "openrouter". Valid models: anthropic/claude-sonnet-5.5, anthropic/claude-opus-5.5, openai/gpt-6.2-sol, google/gemini-4-neon, deepseek/deepseek-v4.1-flash, z-ai/glm-5.3. OpenRouter also accepts any id from https://openrouter.ai/models in vendor/model form, e.g. meta-llama/llama-3.3-70b-instruct. Its price is unknown to this agent, so the cost total will read $NaN.
 ```
 
 ## Zero-cost local run
@@ -222,7 +252,8 @@ Also honest about what is not here:
 
 - **No sub-agent orchestration yet.** Delegating to fresh-context sub-agents is a planned phase-2 tool and is not built.
 - **No MCP support**, by design.
-- **Cost and context figures are estimates.** Prices and context windows live in `src/providers/registry.ts` as plain data, and several entries carry `// TODO verify` markers: every OpenAI price and context window, Anthropic Haiku's long-prompt tier (the flat two-number shape cannot express the higher rate above a 100K-token prompt, so long Haiku sessions under-report), and every Ollama window (Ollama's `num_ctx` often caps below the model's maximum). Treat the end-of-session dollar figure as an indicator, not a bill, and check the registry before relying on any single number.
+- **Cost and context figures are estimates.** Prices and context windows live in `src/providers/registry.ts` as plain data, and several entries carry `// TODO verify` markers. Open ones: every OpenAI price and context window; Anthropic Haiku's long-prompt tier (the flat two-number shape cannot express the higher rate above a 100K-token prompt, so long Haiku sessions under-report); every Ollama window (`num_ctx` often caps below the model's maximum); `gemini-3.5-flash-lite`'s window, which Google's models page does not state; DeepSeek's off-peak rate, which is half the peak rate used here, so off-peak sessions over-report by 2x; xAI's 200K tier break, which doubles the rate for every token of a long prompt, so long Grok sessions under-report by 2x; and OpenRouter's two sources disagreeing about id spelling. Treat the end-of-session dollar figure as an indicator, not a bill, and check the registry before relying on any single number.
+- **Groq's Llama models are missing on purpose.** Groq publishes "Contact Sales" instead of a per-token rate for `llama-3.3-70b-versatile` and `llama-3.1-8b-instant`. There is no price to put in the catalogue and a fabricated one would silently falsify every cost line, so they are left out until Groq publishes a rate.
 - **No `--cwd` jail.** `--cwd` sets the working directory; it does not confine the agent to it.
 - **Terminal only.** No GUI, no editor integration.
 

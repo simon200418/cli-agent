@@ -31,6 +31,13 @@ import type {
  */
 export const UNREPORTED = "not reported by this provider";
 
+/**
+ * Shown when token counts are known but the model's per-token price is not,
+ * which is the case for any OpenRouter model outside the curated catalogue.
+ * Printing a number we cannot stand behind would be worse than printing none.
+ */
+export const PRICE_UNKNOWN = "price unknown for this model";
+
 export interface RendererOptions {
   /** Where rendered text goes. Defaults to process.stdout. */
   readonly out?: OutputLike;
@@ -284,7 +291,15 @@ class TerminalRenderer implements Renderer {
         rows.push(["  of which cached", String(usage.cachedInputTokens)]);
       }
       rows.push(["output tokens", String(usage.outputTokens)]);
-      rows.push(["total cost", `$${usage.costUsd.toFixed(4)}`]);
+      // A pass-through OpenRouter model has no published price at resolve
+      // time, so the registry hands us NaN rather than a zero that would read
+      // as "free". Say that in words; "$NaN" is honest but looks like a crash.
+      rows.push([
+        "total cost",
+        Number.isFinite(usage.costUsd)
+          ? `$${usage.costUsd.toFixed(4)}`
+          : PRICE_UNKNOWN,
+      ]);
       // A partial report is still an undercount; say by how many calls.
       if (usage.unreportedCalls > 0) {
         rows.push([

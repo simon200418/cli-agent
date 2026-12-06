@@ -34,6 +34,70 @@ openai  (OpenAI, key: OPENAI_API_KEY)
       Smallest and cheapest; narrow, high-volume turns.
       400k ctx, $0.05/$0.4 per Mtok
 
+openrouter  (OpenRouter, key: OPENROUTER_API_KEY)
+  * anthropic/claude-sonnet-5.5
+      Claude Sonnet 5.5 via OpenRouter; the default here.
+      1000k ctx, $2/$10 per Mtok
+    anthropic/claude-opus-5.5
+      Claude Opus 5.5 via OpenRouter; most capable, dearest.
+      1000k ctx, $4/$20 per Mtok
+    openai/gpt-6.2-sol
+      OpenAI GPT-6.2 Sol via OpenRouter.
+      1100k ctx, $2/$10 per Mtok
+    google/gemini-4-neon
+      Google Gemini 4 Neon via OpenRouter.
+      1000k ctx, $3/$15 per Mtok
+    deepseek/deepseek-v4.1-flash
+      DeepSeek V4.1 Flash via OpenRouter; very cheap, strong code.
+      1000k ctx, $0.0501/$0.2004 per Mtok
+    z-ai/glm-5.3
+      Z.ai GLM-5.3 via OpenRouter; cheap open-weights general model.
+      1000k ctx, $0.0697/$1.4 per Mtok
+
+google  (Google, key: GOOGLE_GENERATIVE_AI_API_KEY)
+    gemini-4-carbon
+      Most capable Gemini; deep reasoning and long-horizon work.
+      1000k ctx, $4/$20 per Mtok
+  * gemini-4-neon
+      Balanced Gemini; the Google default here.
+      1000k ctx, $3/$15 per Mtok
+    gemini-4-hydrogen
+      Cheaper, faster Gemini 4; good for narrower turns.
+      1000k ctx, $1.5/$7.5 per Mtok
+    gemini-3.5-flash-lite
+      Cheapest Gemini; high-volume, low-difficulty turns.
+      1049k ctx, $0.3/$2.5 per Mtok
+
+groq  (Groq, key: GROQ_API_KEY)
+  * openai/gpt-oss-120b
+      Open-weights 120B on Groq; the fast default here.
+      131k ctx, $0.33/$0.71 per Mtok
+    openai/gpt-oss-20b
+      Smaller open-weights model on Groq; cheapest and fastest.
+      131k ctx, $0.17/$0.36 per Mtok
+    qwen/qwen3.8-27b
+      Qwen 3.8 27B on Groq. Preview tier, so availability may move.
+      131k ctx, $0.8/$4 per Mtok
+
+deepseek  (DeepSeek, key: DEEPSEEK_API_KEY)
+  * deepseek-flash
+      DeepSeek Flash; cheap, strong at code. The default here.
+      1000k ctx, $0.3/$1.2 per Mtok
+    deepseek-v4-pro
+      DeepSeek V4 Pro; more capable, several times the price.
+      1000k ctx, $1.32/$3.96 per Mtok
+
+xai  (xAI, key: XAI_API_KEY)
+  * grok-4.7
+      Latest Grok and xAI's recommended model; the default here.
+      500k ctx, $2/$6 per Mtok
+    grok-4.6
+      Previous Grok 4.x; same price, pinned for reproducibility.
+      500k ctx, $2/$6 per Mtok
+    grok-4.3
+      Cheaper Grok with a 1M window; good for long, simple context.
+      1000k ctx, $1.25/$2.5 per Mtok
+
 ollama  (Ollama (local), key: none needed)
   * qwen2.5-coder:7b
       Local coding model; the Ollama default here. Free.
@@ -48,7 +112,11 @@ ollama  (Ollama (local), key: none needed)
 * default model for that provider
 ```
 
-`*` marks each provider's default model. A local provider prints `key: none needed` where a hosted one names its env var. The prices and several of the context windows are placeholders carrying `// TODO verify` in `src/providers/registry.ts`; do not quote them as authoritative.
+`*` marks each provider's default model. A local provider prints `key: none needed` where a hosted one names its env var.
+
+Every price printed here was read from the provider's published page, but several entries carry `// TODO verify` in `src/providers/registry.ts` and some are placeholders outright: all three OpenAI rows, the Ollama context windows, `gemini-3.5-flash-lite`'s window, DeepSeek's peak-versus-off-peak split and xAI's 200K tier break. Do not quote any of them as authoritative.
+
+This list is not the limit of what the agent can run. `--provider openrouter` also accepts any other `vendor/model` id from <https://openrouter.ai/models>; see section 5.
 
 If this prints, your install is fine. If the next command fails, the problem is the key, not the build.
 
@@ -144,8 +212,45 @@ cli-agent anthropic/claude-sonnet-5-5 1000k ctx
 cli-agent --provider anthropic --model claude-haiku-5-5   # cheap, for mechanical edits
 cli-agent --provider anthropic --model claude-opus-5-5    # expensive, for hard reasoning
 cli-agent --provider openai --model gpt-5.4-mini
+cli-agent --provider google --model gemini-4-carbon       # Gemini, 1M window
+cli-agent --provider groq --model openai/gpt-oss-120b     # fastest tokens/sec
+cli-agent --provider deepseek --model deepseek-flash      # cheapest hosted code model
+cli-agent --provider xai --model grok-4.7
+cli-agent --provider openrouter                           # one key, every lab
 cli-agent --provider ollama --model llama3.1:8b         # local, free, no key
 ```
+
+### Any model, via OpenRouter
+
+One `OPENROUTER_API_KEY` reaches hundreds of models. `--list-models` shows six curated ones with verified prices; any other `vendor/model` id is passed straight through to the router:
+
+```bash
+cli-agent --provider openrouter --model meta-llama/llama-3.3-70b-instruct
+cli-agent --provider openrouter --model mistralai/mistral-large
+```
+
+A pass-through model costs what the router charges, which this agent has not read, so the summary says so instead of printing a figure:
+
+```
+  total cost     $NaN
+```
+
+That is deliberate. `$0.0000` would be a claim that the run was free, and a wrong number in a cost display is worse than no number. Curated ids report a real total as usual.
+
+Its context window is unknown too. The agent assumes 128,000 tokens — low on purpose, since compacting earlier than necessary costs efficiency while guessing too high would overflow the prompt and fail the request. Override it when you know better:
+
+```bash
+OPENROUTER_CONTEXT_WINDOW=1000000 cli-agent --provider openrouter --model some-lab/some-model
+```
+
+Pass-through does not mean anything goes. A vendorless id is a typo, not a model, and is still rejected:
+
+```
+$ cli-agent --provider openrouter --model gpt-4o
+cli-agent: Unknown model "gpt-4o" for provider "openrouter". Valid models: anthropic/claude-sonnet-5.5, anthropic/claude-opus-5.5, openai/gpt-6.2-sol, google/gemini-4-neon, deepseek/deepseek-v4.1-flash, z-ai/glm-5.3. OpenRouter also accepts any id from https://openrouter.ai/models in vendor/model form, e.g. meta-llama/llama-3.3-70b-instruct. Its price is unknown to this agent, so the cost total will read $NaN.
+```
+
+Every other provider has a fixed catalogue and rejects anything outside it.
 
 Pin a default so you stop typing it:
 
@@ -253,7 +358,7 @@ session summary
 
 Input tokens dominate because tool results are large and the whole conversation is resent each round. That is exactly the number compaction exists to hold down: watch `total cost` against `compactions` across similar tasks to see whether the pipeline is earning its keep.
 
-The dollar figure is computed from the price table in `src/providers/registry.ts`, which carries `// TODO verify` on every OpenAI rate and on the Anthropic Haiku entry (whose flat two-number shape cannot express the higher tier above a 100K-token prompt, so long Haiku sessions under-report). Treat it as an indicator, not a bill. On `--provider ollama` it is `$0.0000` by construction.
+The dollar figure is computed from the price table in `src/providers/registry.ts`, which carries `// TODO verify` on every OpenAI rate, on the Anthropic Haiku entry (whose flat two-number shape cannot express the higher tier above a 100K-token prompt, so long Haiku sessions under-report), on DeepSeek (the off-peak rate is half the peak rate used here, so off-peak sessions over-report by 2x) and on xAI (a prompt reaching 200K tokens is billed at double for all of its tokens, so long Grok sessions under-report by 2x). Treat it as an indicator, not a bill. On `--provider ollama` it is `$0.0000` by construction, and on an uncurated OpenRouter id it is `$NaN` by construction.
 
 When the provider breaks out cached input, the summary says so on an indented row, because cached input is a subset of `input tokens` and is usually billed at a different rate:
 
@@ -296,7 +401,7 @@ Streamed responses only carry usage when the client asks for it. On the OpenAI-c
 | `Missing API key for <provider>` | The key is not in the shell, `./.env`, or `~/.cli-agent/.env`. The message names the exact variable. Confirm with `node -e 'console.log(!!process.env.ANTHROPIC_API_KEY)'`, remembering that this only checks the shell. |
 | Key is in `.env` but still not found | The project `.env` is read from the agent's working directory: the one `--cwd` names, otherwise the one you launched in. The banner prints that path. Put the key in `~/.cli-agent/.env` to make it global. |
 | 401 from the provider | Key is wrong, revoked, or belongs to a different provider. |
-| `Unknown provider "..."` / `Unknown model "..."` | Run `--list-models`; only catalogued ids are accepted, and a model is only valid for its own provider. |
+| `Unknown provider "..."` / `Unknown model "..."` | Run `--list-models`; only catalogued ids are accepted, and a model is only valid for its own provider. The one exception is `--provider openrouter`, which also accepts any `vendor/model` id the router lists. |
 | `Cannot reach Ollama at ...` | The local server is not running or is listening elsewhere. Run `ollama serve` and `ollama pull <model>`, or set `OLLAMA_BASE_URL` (it must end in `/v1`). |
 | Nothing happens after a prompt | A confirmation is waiting on a line you have not answered. Type `y` or `n` and press enter. |
 | Session not resuming | Check `~/.cli-agent/sessions/` exists and holds `.jsonl` files. |

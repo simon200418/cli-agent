@@ -27,8 +27,13 @@ export {
   MODEL_ENV_VAR,
   OLLAMA_BASE_URL_ENV_VAR,
   OLLAMA_DEFAULT_BASE_URL,
+  OPENROUTER_CONTEXT_WINDOW_ENV_VAR,
+  OPENROUTER_DEFAULT_CONTEXT_WINDOW,
+  UNKNOWN_PRICING,
+  isPricingKnown,
   ollamaBaseUrl,
   ollamaUnreachableMessage,
+  openrouterPassThroughContextWindow,
 } from "./registry.js";
 export type { ModelEntry, ProviderEntry } from "./registry.js";
 
@@ -90,11 +95,20 @@ export function resolveProvider(
     trimmed(process.env[MODEL_ENV_VAR]) ??
     provider.defaultModelId;
 
-  const model: ModelEntry | undefined = findModel(provider, wantedModel);
+  // A provider whose real catalogue is too large and too fast-moving to pin
+  // down in source (today only OpenRouter) gets a second chance to claim the
+  // id. Providers without passThroughModel are unaffected: their catalogue is
+  // the whole truth and an id outside it is still an error.
+  const model: ModelEntry | undefined =
+    findModel(provider, wantedModel) ?? provider.passThroughModel?.(wantedModel);
   if (model === undefined) {
+    const hint =
+      provider.passThroughHint === undefined
+        ? ""
+        : ` ${provider.passThroughHint}`;
     throw new ProviderResolutionError(
       `Unknown model "${wantedModel}" for provider "${provider.id}". ` +
-        `Valid models: ${modelIds(provider)}.`,
+        `Valid models: ${modelIds(provider)}.${hint}`,
     );
   }
 
